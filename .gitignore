@@ -1,0 +1,12 @@
+# XenForo build & release artifacts
+upload/src/addons/S4ME/SearchFixes/_build/
+upload/src/addons/S4ME/SearchFixes/_releases/
+upload/src/addons/S4ME/SearchFixes/hashes.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

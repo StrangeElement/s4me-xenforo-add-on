@@ -1,0 +1,6 @@
+{
+    "from_class": "XF\\ControllerPlugin\\SearchPlugin",
+    "to_class": "S4ME\\SearchFixes\\XF\\ControllerPlugin\\SearchPlugin",
+    "execute_order": 10,
+    "active": true
+}

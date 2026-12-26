@@ -1,0 +1,25 @@
+{
+    "legacy_addon_id": "",
+    "title": "[S4ME] Search Fixes",
+    "description": "Fixes case-sensitive stop-word filtering in MySQL/MariaDB Full-Text Search and sets the default search sort order to Date (most recent first).",
+    "version_id": 1000070,
+    "version_string": "1.0.0",
+    "dev": "S4ME",
+    "dev_url": "https://www.s4me.info",
+    "faq_url": "",
+    "support_url": "https://github.com/StrangeElement/s4me-xenforo-add-on",
+    "extra_urls": {
+        "Repository": "https://github.com/StrangeElement/s4me-xenforo-add-on"
+    },
+    "require": {
+        "XF": [
+            2030070,
+            "XenForo 2.3.0+"
+        ],
+        "php": [
+            "8.3.0",
+            "PHP 8.3.0+"
+        ]
+    },
+    "icon": "fa-search"
+}

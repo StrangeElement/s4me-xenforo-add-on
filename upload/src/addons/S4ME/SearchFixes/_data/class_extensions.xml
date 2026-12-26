@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<class_extensions>
+  <extension from_class="XF\ControllerPlugin\SearchPlugin" to_class="S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin" execute_order="10" active="1"/>
+  <extension from_class="XF\Pub\Controller\SearchController" to_class="S4ME\SearchFixes\XF\Pub\Controller\SearchController" execute_order="10" active="1"/>
+  <extension from_class="XF\Search\Source\MySqlFt" to_class="S4ME\SearchFixes\XF\Search\Source\MySqlFt" execute_order="10" active="1"/>
+</class_extensions>
