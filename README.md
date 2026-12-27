@@ -49,15 +49,29 @@ With a local XenForo 2.3 installation configured with `$config['development']['e
 # Export metadata & build distributable release ZIP (includes hashes.json)
 php /var/www/xenforo/cmd.php xf-addon:build-release S4ME/SearchFixes
 
-# Pull any exported _data/_output changes back to the repository
+# Pull any exported _data/_output changes back to the repository (automatically prunes empty _data/*.xml files)
 ./scripts/sync-to-xf.sh pull
 
-# Seed local test fixtures and run the automated verification suite
+# Seed local test fixtures and run the full verification suite
 php tests/seed.php
 php tests/verify.php
 ```
 
 The generated archive is written to `/var/www/xenforo/src/addons/S4ME/SearchFixes/_releases/`.
+
+### Post-Upgrade Differential Smoke Test
+
+After upgrading XenForo to a newer version (e.g., 2.3.15 or 2.4.x), run the non-destructive differential smoke test to verify core method contracts and confirm zero side effects across unrelated search features (comparing **disabled** vs **enabled** side by side):
+
+```bash
+# Against the default local XenForo instance (/var/www/xenforo)
+php tests/smoke.php
+
+# Or against another local copy (e.g., a staging clone of s4me.info)
+XF_DIR=/var/www/s4me.test php tests/smoke.php
+```
+
+`tests/smoke.php` does not create or modify forum content; it checks PHP reflection signatures, compares 18+ non-target search flows (member recent content, find all content/threads via the XF 2.3.14+ user-index fast path, tag search, title-only, grouped results, node/date/reply filters, guest vs moderator hidden-content visibility, explicit sort orders, and Admin CP search), verifies both fixes, checks `xf_error_log` for new errors, and restores the add-on's original enabled state.
 
 ## License
 

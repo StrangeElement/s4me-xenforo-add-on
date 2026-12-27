@@ -5,7 +5,7 @@
     "version_id": 1000070,
     "version_string": "1.0.0",
     "dev": "S4ME",
-    "dev_url": "https://www.s4me.info",
+    "dev_url": "https://s4me.info",
     "faq_url": "",
     "support_url": "https://github.com/StrangeElement/s4me-xenforo-add-on",
     "extra_urls": {
@@ -21,5 +21,5 @@
             "PHP 8.3.0+"
         ]
     },
-    "icon": "fa-search"
+    "icon": "icon.png"
 }
