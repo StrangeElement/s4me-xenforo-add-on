@@ -9,6 +9,14 @@ require $xfDir . '/src/XF.php';
 XF::start($xfDir);
 $app = XF::setupApp('XF\Cli\App');
 
+$boardUrl = (string) $app->options()->boardUrl;
+$boardHost = strtolower((string) parse_url($boardUrl, PHP_URL_HOST));
+if ($boardHost === 's4me.info' || str_ends_with($boardHost, '.s4me.info'))
+{
+	fwrite(STDERR, "SAFETY ABORT: Refusing to run seed.php against live production boardUrl ({$boardUrl}). Run only on local/staging copies.\n");
+	exit(1);
+}
+
 $db = $app->db();
 $em = $app->em();
 

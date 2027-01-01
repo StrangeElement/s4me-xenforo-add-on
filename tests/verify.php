@@ -153,6 +153,15 @@ function runSubprocessPhp(string $code): array
 }
 
 $app = XF::setupApp('XF\Cli\App');
+
+$boardUrl = (string) $app->options()->boardUrl;
+$boardHost = strtolower((string) parse_url($boardUrl, PHP_URL_HOST));
+if ($boardHost === 's4me.info' || str_ends_with($boardHost, '.s4me.info'))
+{
+	fwrite(STDERR, "SAFETY ABORT: Refusing to run verify.php against live production boardUrl ({$boardUrl}). Run only on local/staging copies.\n");
+	exit(1);
+}
+
 $db = $app->db();
 
 $initialErrorCount = (int) $db->fetchOne('SELECT COUNT(*) FROM xf_error_log');
@@ -311,7 +320,7 @@ try
 	assertTrue($active['sourceClass'] === 'S4ME\SearchFixes\XF\Search\Source\MySqlFt', 'MySqlFt class extension active');
 	assertTrue($active['pluginClass'] === 'S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin', 'SearchPlugin class extension active');
 	assertTrue($active['controllerClass'] === 'S4ME\SearchFixes\XF\Pub\Controller\SearchController', 'SearchController class extension active');
-	assertTrue($active['userIndexSupported'] === true, 'XF 2.3.14+ isUserIndexSearchSupported() preserved === true');
+	assertTrue($active['userIndexSupported'] === false, 'XF 2.3.14+ isUserIndexSearchSupported() defers safely to core default (false)');
 
 	// Keyword validity assertions
 	foreach (['the', 'The', 'THE', 'tHe', 'With', 'For', 'From', 'Or', 'TurkishShort'] as $k)
@@ -365,7 +374,7 @@ try
 	assertTrue($idxRelA !== false && $idxRelC !== false && $idxRelA < $idxRelC, 'Explicit (relevance) order places denser Thread A before newer Thread C', "A@{$idxRelA}, C@{$idxRelC}");
 
 	$userThreadIds = array_map(fn($r) => (int) $r[1], array_values(array_filter($active['user_search_results'], fn($r) => $r[0] === 'thread')));
-	assertTrue(!empty($userThreadIds) && $userThreadIds[0] === $threadC, 'Single-user keywordless search via user-index fast path returns newest Thread C first', 'got=' . json_encode($userThreadIds));
+	assertTrue(!empty($userThreadIds) && $userThreadIds[0] === $threadC, 'Single-user keywordless search returns newest Thread C first', 'got=' . json_encode($userThreadIds));
 
 	// -------------------------------------------------------------------------
 	// 3. LIVE HTTP END-TO-END CHECKS

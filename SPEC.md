@@ -43,9 +43,7 @@ The add-on fixes two search issues using only standard XenForo *Class Extensions
    - Overrides `isValidKeyword(string $word): bool`:
      - Calls `parent::isValidKeyword($word)` first (preserving core length/wildcard checks and any upstream or third-party add-on checks).
      - If valid and `Str::strtolower($word) !== $word`, re-validates via `parent::isValidKeyword($lowerWord)`.
-   - Overrides `isUserIndexSearchSupported(): bool` (introduced in XenForo 2.3.14):
-     - XenForo 2.3.14 skips its user-index fast path whenever `MySqlFt` is extended (`static::class === self::class`), in case an add-on alters metadata or permission constraints.
-     - Because this add-on only extends keyword validation and never alters metadata or permission constraints, it re-enables the fast path when no other unverified extension wraps `MySqlFt` (and safely falls back to `false` / `parent::isUserIndexSearchSupported()` if another extension is present).
+   - Intentionally does **not** override `isUserIndexSearchSupported()` (introduced in XenForo 2.3.14), deferring to XenForo's built-in safety fallback so future core changes to that check cannot be bypassed.
 
 2. **`XF\ControllerPlugin\SearchPlugin` → `S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin`**
    - Overrides `prepareSearchQuery(array $data, &$urlConstraints = []): KeywordQuery`:
@@ -53,7 +51,7 @@ The add-on fixes two search issues using only standard XenForo *Class Extensions
      - Covers Quick Search, Advanced Search, shared search result URLs without `o=`, and the REST API (`POST /api/search`), without altering unrelated programmatic `KeywordQuery` consumers (such as `TagController`).
 
 3. **`XF\Pub\Controller\SearchController` → `S4ME\SearchFixes\XF\Pub\Controller\SearchController`**
-   - Overrides `actionIndex(ParameterBag $params)`:
+   - Overrides `actionIndex(ParameterBag $params): AbstractReply`:
      - When the parent returns an `XF\Mvc\Reply\View` and `$input['order']` is missing or blank, sets `$input['order'] = 'date'` on the view's `input` parameter.
      - Because `search_form_macros::order` already reads `$input.order`, **Date** is preselected across all Advanced Search tabs without requiring any *Template Modification*, ensuring full compatibility with custom styles and future XenForo upgrades.
 
@@ -72,8 +70,8 @@ The add-on fixes two search issues using only standard XenForo *Class Extensions
    - Advanced Search opens with `Date` selected by default across tabs (`Search everything`, `Search threads`, etc.).
    - Explicitly choosing `Relevance` in Advanced Search (or passing `o=relevance`) sorts results by relevance score.
    - Re-opening the search form from a relevance-sorted search preserves `Relevance` as selected.
-3. **Quality, performance, and compatibility:**
-   - XenForo 2.3.14's `isUserIndexSearchSupported()` fast path remains active for single-user keywordless searches.
+3. **Quality, safety, and compatibility:**
+   - Single-user keywordless searches (*Find all content by member* / *Recent content*) return identical results disabled vs enabled while safely deferring to core's `isUserIndexSearchSupported()` check.
    - Zero PHP 8.3 errors, warnings, or deprecations in the XenForo server error log.
    - Clean install, disable/enable, uninstall, and *File health check* (`hashes.json`) pass in the Admin CP.
    - Distributable release archive generated via `php cmd.php xf-addon:build-release S4ME/SearchFixes`.

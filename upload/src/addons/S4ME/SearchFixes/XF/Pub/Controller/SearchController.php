@@ -3,6 +3,7 @@
 namespace S4ME\SearchFixes\XF\Pub\Controller;
 
 use XF\Mvc\ParameterBag;
+use XF\Mvc\Reply\AbstractReply;
 use XF\Mvc\Reply\View;
 
 use function is_array, is_string;
@@ -12,7 +13,7 @@ use function is_array, is_string;
  */
 class SearchController extends XFCP_SearchController
 {
-	public function actionIndex(ParameterBag $params)
+	public function actionIndex(ParameterBag $params): AbstractReply
 	{
 		$reply = parent::actionIndex($params);
 

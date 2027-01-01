@@ -10,9 +10,12 @@
  *   XF_DIR=/var/www/s4me.test XF_HTTP_BASE=https://127.0.0.1 php tests/smoke.php
  *   SKIP_HTTP=1 php tests/smoke.php
  *
+ * SAFETY: Never run against a live production forum. The script refuses to run
+ * if boardUrl resolves to s4me.info (*.s4me.info).
+ *
  * What it checks:
  *  1. Core upgrade compatibility (reflection signatures, class extension loading,
- *     XF 2.3.14+ user-index fast path, icon health).
+ *     safe deferral of XF 2.3.14+ isUserIndexSearchSupported(), icon health).
  *  2. Differential zero-side-effect audit: snapshots 18+ non-target XenForo search
  *     features with S4ME/SearchFixes DISABLED vs ENABLED and verifies identical output.
  *  3. Target fix verification: confirms capitalized stop-word handling, default `date`
@@ -32,9 +35,17 @@ if (!file_exists($xfDir . '/src/XF.php'))
 require $xfDir . '/src/XF.php';
 XF::start($xfDir);
 $app = XF::setupApp('XF\Cli\App');
-$db = $app->db();
 
 $boardUrl = rtrim((string) $app->options()->boardUrl, '/');
+$boardHost = strtolower((string) parse_url($boardUrl, PHP_URL_HOST));
+if ($boardHost === 's4me.info' || str_ends_with($boardHost, '.s4me.info'))
+{
+	fwrite(STDERR, "SAFETY ABORT: Refusing to run smoke.php against live production boardUrl ({$boardUrl}). Run only on local/staging copies.\n");
+	exit(1);
+}
+
+$db = $app->db();
+
 $parsedBoard = parse_url($boardUrl);
 $xfHost = getenv('XF_HOST') ?: ($parsedBoard['host'] ?? 'xenforo.test');
 $defaultScheme = $parsedBoard['scheme'] ?? 'http';
@@ -578,8 +589,10 @@ PHP
 
 	$m4 = $contract['SearchController::actionIndex'];
 	assertCheck(
-		!empty($m4['exists']) && $m4['visibility'] === 'public' && count($m4['params']) === 1,
-		'Core contract: XF\Pub\Controller\SearchController::actionIndex(ParameterBag)',
+		!empty($m4['exists']) && $m4['visibility'] === 'public'
+			&& count($m4['params']) === 1
+			&& ($m4['returnType'] === null || $m4['returnType'] === 'XF\Mvc\Reply\AbstractReply'),
+		'Core contract: XF\Pub\Controller\SearchController::actionIndex(ParameterBag): AbstractReply|untyped',
 		json_encode($m4)
 	);
 
@@ -648,21 +661,11 @@ PHP
 	);
 	if ($snapEnabled['userIndexSupported'] !== null)
 	{
-		if ($snapEnabled['userIndexSupported'] === true)
-		{
-			pass('XF 2.3.14+ user-index fast path (isUserIndexSearchSupported) preserved === true');
-		}
-		elseif ($snapDisabled['classes']['source'] !== 'XF\Search\Source\MySqlFt')
-		{
-			warn(
-				'isUserIndexSearchSupported() is false because another add-on also extends MySqlFt',
-				'disabled source class was ' . $snapDisabled['classes']['source']
-			);
-		}
-		else
-		{
-			fail('XF 2.3.14+ user-index fast path unexpectedly disabled', 'parent=' . ($snapEnabled['sourceParent'] ?? 'unknown'));
-		}
+		assertCheck(
+			$snapEnabled['userIndexSupported'] === false,
+			'XF 2.3.14+ isUserIndexSearchSupported() defers safely to core default (false)',
+			'unexpectedly returned true'
+		);
 	}
 
 	// -------------------------------------------------------------------------
@@ -680,7 +683,7 @@ PHP
 		'D07_newer_than' => 'Date-range search (c[newer_than])',
 		'D08_min_replies' => 'Minimum-replies filter (c[min_reply_count]=1)',
 		'D09_member_recent' => 'Member Recent Content (MemberController::actionRecentContent)',
-		'D10_member_all' => 'Member Find All Content (SearchController::actionMember / user index)',
+		'D10_member_all' => 'Member Find All Content (SearchController::actionMember)',
 		'D11_member_threads' => 'Member Find All Threads (content=thread)',
 		'D12_direct_query_default_order' => 'Direct $searcher->getQuery() default order untouched',
 		'D12_tag_search' => 'Tag search via $searcher->getQuery()->withTags()',
