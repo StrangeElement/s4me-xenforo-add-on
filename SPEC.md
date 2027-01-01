@@ -43,7 +43,9 @@ The add-on fixes two search issues using only standard XenForo *Class Extensions
    - Overrides `isValidKeyword(string $word): bool`:
      - Calls `parent::isValidKeyword($word)` first (preserving core length/wildcard checks and any upstream or third-party add-on checks).
      - If valid and `Str::strtolower($word) !== $word`, re-validates via `parent::isValidKeyword($lowerWord)`.
-   - Intentionally does **not** override `isUserIndexSearchSupported()` (introduced in XenForo 2.3.14), deferring to XenForo's built-in safety fallback so future core changes to that check cannot be bypassed.
+   - Overrides `isUserIndexSearchSupported(): bool` (introduced in XenForo 2.3.14) with an explicit audited version bound (`MIN_REVIEWED_USER_INDEX_XF_VERSION_ID = 2031400`, `MAX_REVIEWED_USER_INDEX_XF_VERSION_ID = 2031499`):
+     - Within the audited `2.3.14.x` series and only when no other extension wraps `MySqlFt`, returns `true` so single-user keywordless searches keep XenForo 2.3.14's user-index performance optimization.
+     - Outside that version range (including any unreviewed future XenForo `2.3.15+` / `2.4.x` release), automatically falls back to `parent::isUserIndexSearchSupported()` (`false`) until audited and bumped, ensuring future core guards can never be bypassed.
 
 2. **`XF\ControllerPlugin\SearchPlugin` → `S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin`**
    - Overrides `prepareSearchQuery(array $data, &$urlConstraints = []): KeywordQuery`:
@@ -71,7 +73,7 @@ The add-on fixes two search issues using only standard XenForo *Class Extensions
    - Explicitly choosing `Relevance` in Advanced Search (or passing `o=relevance`) sorts results by relevance score.
    - Re-opening the search form from a relevance-sorted search preserves `Relevance` as selected.
 3. **Quality, safety, and compatibility:**
-   - Single-user keywordless searches (*Find all content by member* / *Recent content*) return identical results disabled vs enabled while safely deferring to core's `isUserIndexSearchSupported()` check.
+   - Single-user keywordless searches (*Find all content by member* / *Recent content*) keep XenForo 2.3.14's user-index fast path within audited version bounds (`2031400..2031499`) and automatically fall back to `false` on unreviewed future XenForo versions (verified by test simulation and `tests/smoke.php` core method body inspection).
    - Zero PHP 8.3 errors, warnings, or deprecations in the XenForo server error log.
    - Clean install, disable/enable, uninstall, and *File health check* (`hashes.json`) pass in the Admin CP.
    - Distributable release archive generated via `php cmd.php xf-addon:build-release S4ME/SearchFixes`.

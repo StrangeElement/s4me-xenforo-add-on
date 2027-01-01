@@ -8,7 +8,7 @@ A minimal, upgrade-safe XenForo 2.3 add-on built for `s4me.info` running native 
    - In XenForo 2.3's `XF\Search\Source\AbstractSource::isValidKeyword()`, keyword validation checks `in_array($word, $this->getStopWords(), true)` case-sensitively against a lowercase stop-word list.
    - Capitalized stop words (such as `The`, `For`, `With`, `From`, `Or`) slip past the filter and are emitted as required MySQL boolean terms (`+The`). Because MySQL/MariaDB Full-Text ignores stop words in the index, those queries return **0 results**.
    - This add-on extends `XF\Search\Source\MySqlFt::isValidKeyword()` to re-validate mixed/uppercase words after UTF-8 lowercasing (`XF\Util\Str::strtolower()`), while preserving original casing in warnings, quoted phrases, and wildcards (`The*`).
-   - *Design note on XenForo 2.3.14+:* This add-on intentionally does **not** override `MySqlFt::isUserIndexSearchSupported()`, deferring to XenForo's built-in safety check (`false` whenever `MySqlFt` is extended). Single-user keywordless searches (*Find all content by member* / *Recent content*) therefore use the standard full-text index path (identical to XenForo 2.3.13 and earlier), avoiding any risk of contradicting future core guards in XenForo 2.3.15+.
+   - *XenForo 2.3.14+ user-index fast path:* XenForo 2.3.14 introduced `MySqlFt::searchByUserIndex()` to accelerate single-user keywordless searches (*Find all content by member* / profile *Recent content*), gated by `isUserIndexSearchSupported()`. Because this add-on only overrides `isValidKeyword()` and never touches metadata or permission constraints, it re-enables this fast path **strictly within audited XenForo versions** (`2.3.14.x`, `2031400–2031499`) and only when no other extension wraps `MySqlFt`. On any newer unreviewed XenForo version (e.g., `2.3.15+`), it automatically falls back to `parent::isUserIndexSearchSupported()` (`false`) until audited and bumped.
 
 2. **Default search sort order set to Date (most recent first)**
    - Quick Search, shared search URLs without an explicit `o=` parameter, and REST API searches default to `date` instead of `relevance`.
@@ -27,7 +27,7 @@ Zero core edits, zero template modifications, zero database changes, and zero Ad
 
 | Extended Core Class | Extension Class | Purpose |
 | --- | --- | --- |
-| `XF\Search\Source\MySqlFt` | `S4ME\SearchFixes\XF\Search\Source\MySqlFt` | Case-insensitive stop-word validation in `isValidKeyword()` |
+| `XF\Search\Source\MySqlFt` | `S4ME\SearchFixes\XF\Search\Source\MySqlFt` | Case-insensitive stop-word validation; preserves XF 2.3.14 user-index fast path within audited version bounds |
 | `XF\ControllerPlugin\SearchPlugin` | `S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin` | Defaults blank/omitted `order` to `date` in `prepareSearchQuery()` |
 | `XF\Pub\Controller\SearchController` | `S4ME\SearchFixes\XF\Pub\Controller\SearchController` | Preselects `date` in Advanced Search `actionIndex()` when `input.order` is empty |
 
@@ -86,9 +86,13 @@ XF_DIR=/var/www/s4me.test php tests/smoke.php
 ## After Every XenForo Upgrade
 
 1. **Test on a staging copy first**: run `php tests/smoke.php` (pointing `XF_DIR` to the staging install), try manual searches, and check **Tools → Server error log**.
-2. **Review upstream changes** in `XF\Search\Source\MySqlFt`, `XF\Search\Source\AbstractSource`, `XF\ControllerPlugin\SearchPlugin`, and `XF\Pub\Controller\SearchController`—especially around keyword parsing and hidden-post filtering.
-3. **Retire the stop-word fix if fixed upstream**: `tests/smoke.php` prints an `[INFO]` notice if XenForo natively handles capitalized stop words; if that happens, remove the `MySqlFt` extension from the add-on.
-4. **Retest if another search add-on is installed**: note that the capitalized stop-word fix applies only to native `MySqlFt` and does not cover XenForo Enhanced Search.
+2. **Audit `MySqlFt::isUserIndexSearchSupported()` and `searchByUserIndex()` explicitly**:
+   - On any XenForo version newer than the audited `2.3.14.x` ceiling (`MAX_REVIEWED_USER_INDEX_XF_VERSION_ID = 2031499`), `MySqlFt.php` automatically falls back to `false` (safe full-text index path) and `tests/smoke.php` prints an explicit `[WARN]`.
+   - `tests/smoke.php` also inspects the core method body of `XF\Search\Source\MySqlFt::isUserIndexSearchSupported()` and fails if core adds any new condition beyond `return static::class === self::class;`.
+   - Review the diff in `MySqlFt.php` (especially `isUserIndexSearchSupported()`, `searchByUserIndex()`, and hidden-post/metadata filtering). Only if core's check and constraints remain safe for a keyword-only extension, bump `MAX_REVIEWED_USER_INDEX_XF_VERSION_ID` in `MySqlFt.php`, re-run `tests/smoke.php`, and rebuild the release ZIP.
+3. **Review upstream changes** in `XF\Search\Source\AbstractSource`, `XF\ControllerPlugin\SearchPlugin`, and `XF\Pub\Controller\SearchController`.
+4. **Retire the stop-word fix if fixed upstream**: `tests/smoke.php` prints an `[INFO]` notice if XenForo natively handles capitalized stop words; if that happens, remove the `MySqlFt` extension from the add-on.
+5. **Retest if another search add-on is installed**: if another add-on wraps `MySqlFt`, `isUserIndexSearchSupported()` automatically defers to `false`/`parent`. Note that the capitalized stop-word fix applies only to native `MySqlFt` and does not cover XenForo Enhanced Search.
 
 ## License
 

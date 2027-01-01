@@ -15,7 +15,7 @@
  *
  * What it checks:
  *  1. Core upgrade compatibility (reflection signatures, class extension loading,
- *     safe deferral of XF 2.3.14+ isUserIndexSearchSupported(), icon health).
+ *     version-bounded XF 2.3.14+ user-index fast path & core method body check, icon health).
  *  2. Differential zero-side-effect audit: snapshots 18+ non-target XenForo search
  *     features with S4ME/SearchFixes DISABLED vs ENABLED and verifies identical output.
  *  3. Target fix verification: confirms capitalized stop-word handling, default `date`
@@ -492,6 +492,11 @@ $snapshotProbeCode = <<<'PHP'
 		$rm->setAccessible(true);
 		$data['userIndexSupported'] = $rm->invoke($source);
 		$data['sourceParent'] = get_parent_class($source);
+		if (defined($data['classes']['source'] . '::MAX_REVIEWED_USER_INDEX_XF_VERSION_ID'))
+		{
+			$data['minReviewedVersionId'] = constant($data['classes']['source'] . '::MIN_REVIEWED_USER_INDEX_XF_VERSION_ID');
+			$data['maxReviewedVersionId'] = constant($data['classes']['source'] . '::MAX_REVIEWED_USER_INDEX_XF_VERSION_ID');
+		}
 	}
 
 	// Verify Admin SearchController is not accidentally extended
@@ -546,6 +551,11 @@ try
 
 		$checks['MySqlFt::isValidKeyword'] = $reflect('XF\Search\Source\MySqlFt', 'isValidKeyword');
 		$checks['MySqlFt::isUserIndexSearchSupported'] = $reflect('XF\Search\Source\MySqlFt', 'isUserIndexSearchSupported');
+		if (!empty($checks['MySqlFt::isUserIndexSearchSupported']['exists'])) {
+			$rmBody = new ReflectionMethod('XF\Search\Source\MySqlFt', 'isUserIndexSearchSupported');
+			$lines = array_slice(file($rmBody->getFileName()), $rmBody->getStartLine() - 1, $rmBody->getEndLine() - $rmBody->getStartLine() + 1);
+			$checks['MySqlFt::isUserIndexSearchSupported']['body'] = trim(implode('', $lines));
+		}
 		$checks['SearchPlugin::prepareSearchQuery'] = $reflect('XF\ControllerPlugin\SearchPlugin', 'prepareSearchQuery');
 		$checks['SearchController::actionIndex'] = $reflect('XF\Pub\Controller\SearchController', 'actionIndex');
 
@@ -661,11 +671,48 @@ PHP
 	);
 	if ($snapEnabled['userIndexSupported'] !== null)
 	{
+		$minRev = $snapEnabled['minReviewedVersionId'] ?? 0;
+		$maxRev = $snapEnabled['maxReviewedVersionId'] ?? 0;
+		$coreBody = $m2['body'] ?? '';
+		$coreBodyUnchanged = (bool) preg_match('/return\s+static::class\s*===\s*self::class\s*;/', $coreBody)
+			&& substr_count($coreBody, 'return') === 1;
+
 		assertCheck(
-			$snapEnabled['userIndexSupported'] === false,
-			'XF 2.3.14+ isUserIndexSearchSupported() defers safely to core default (false)',
-			'unexpectedly returned true'
+			$coreBodyUnchanged,
+			'Core MySqlFt::isUserIndexSearchSupported() body unchanged (only checks static::class === self::class)',
+			'Core body changed — re-audit before allowing user-index fast path: ' . preg_replace('/\s+/', ' ', $coreBody)
 		);
+
+		if (XF::$versionId > $maxRev && $maxRev > 0)
+		{
+			assertCheck(
+				$snapEnabled['userIndexSupported'] === false,
+				'Unreviewed XF version safely falls back to isUserIndexSearchSupported() === false',
+				'Expected false above MAX_REVIEWED_USER_INDEX_XF_VERSION_ID=' . $maxRev
+			);
+			warn(
+				'XenForo ' . XF::$version . ' (' . XF::$versionId . ') exceeds audited user-index ceiling (' . $maxRev . ')',
+				'Safely falling back to full-text index. Re-audit MySqlFt::isUserIndexSearchSupported() & searchByUserIndex(), then bump MAX_REVIEWED_USER_INDEX_XF_VERSION_ID to re-enable the fast path.'
+			);
+		}
+		elseif (XF::$versionId >= $minRev && XF::$versionId <= $maxRev)
+		{
+			if ($snapEnabled['userIndexSupported'] === true)
+			{
+				pass("XF 2.3.14+ user-index fast path active within audited range ({$minRev}..{$maxRev})");
+			}
+			elseif ($snapDisabled['classes']['source'] !== 'XF\Search\Source\MySqlFt')
+			{
+				warn(
+					'isUserIndexSearchSupported() is false because another add-on also extends MySqlFt',
+					'disabled source class was ' . $snapDisabled['classes']['source']
+				);
+			}
+			else
+			{
+				fail('XF 2.3.14+ user-index fast path unexpectedly disabled within audited version range', 'parent=' . ($snapEnabled['sourceParent'] ?? 'unknown'));
+			}
+		}
 	}
 
 	// -------------------------------------------------------------------------

@@ -254,6 +254,11 @@ try
 		$refMethod->setAccessible(true);
 		$userIndexSupported = $refMethod->invoke($source);
 
+		$origVersionId = XF::$versionId;
+		XF::$versionId = 2031570; // Simulate unreviewed XenForo 2.3.15
+		$userIndexSupportedUnreviewed = $refMethod->invoke($source);
+		XF::$versionId = $origVersionId;
+
 		$kwValid = [
 			"the" => $source->isValidKeyword("the"),
 			"The" => $source->isValidKeyword("The"),
@@ -289,6 +294,7 @@ try
 			"pluginClass" => get_class($plugin),
 			"controllerClass" => get_class($controller),
 			"userIndexSupported" => $userIndexSupported,
+			"userIndexSupportedUnreviewed" => $userIndexSupportedUnreviewed,
 			"kwValid" => $kwValid,
 			"the_cap" => $run(["keywords" => "The fatigue"]),
 			"the_allcaps" => $run(["keywords" => "THE fatigue"]),
@@ -320,7 +326,8 @@ try
 	assertTrue($active['sourceClass'] === 'S4ME\SearchFixes\XF\Search\Source\MySqlFt', 'MySqlFt class extension active');
 	assertTrue($active['pluginClass'] === 'S4ME\SearchFixes\XF\ControllerPlugin\SearchPlugin', 'SearchPlugin class extension active');
 	assertTrue($active['controllerClass'] === 'S4ME\SearchFixes\XF\Pub\Controller\SearchController', 'SearchController class extension active');
-	assertTrue($active['userIndexSupported'] === false, 'XF 2.3.14+ isUserIndexSearchSupported() defers safely to core default (false)');
+	assertTrue($active['userIndexSupported'] === true, 'XF 2.3.14 isUserIndexSearchSupported() === true (within audited version range)');
+	assertTrue($active['userIndexSupportedUnreviewed'] === false, 'Unreviewed XF 2.3.15 (simulated) safely falls back to isUserIndexSearchSupported() === false');
 
 	// Keyword validity assertions
 	foreach (['the', 'The', 'THE', 'tHe', 'With', 'For', 'From', 'Or', 'TurkishShort'] as $k)
